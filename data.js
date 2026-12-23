@@ -150,3 +150,4 @@ const BILLEDER = [
   "chance": 0.0037
  }
 ];
+https://github.com/qqk1l/aegte-eller-ai/blob/main/data.js
