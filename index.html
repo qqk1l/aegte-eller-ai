@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ægte eller AI?</title>
+<style>
+:root { --bund:#e9edf0; --flade:#fff; --blaek:#16212b; --svag:#566472; --linje:#c9d2d9; --aegte:#0b6e5f; --ai:#b3401f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bund); color:var(--blaek); font:17px/1.55 "Avenir Next","Segoe UI",system-ui,sans-serif; }
+main { max-width:620px; margin:0 auto; padding:32px 20px 56px; }
+h1 { font-size:clamp(34px,9vw,54px); line-height:1.05; letter-spacing:-.02em; margin:0 0 14px; }
+h2 { font-size:22px; line-height:1.25; margin:36px 0 8px; }
+p { margin:0 0 14px; }
+[hidden] { display:none !important; }
+button { font:inherit; font-weight:600; color:#fff; border:0; border-radius:10px; padding:15px 22px; min-height:52px; cursor:pointer; background:var(--blaek); }
+button:focus-visible { outline:3px solid #3b82c4; outline-offset:3px; }
+.top { display:flex; justify-content:space-between; color:var(--svag); margin-bottom:10px; font-variant-numeric:tabular-nums; }
+#foto { display:block; width:100%; max-width:440px; aspect-ratio:1; margin:0 auto; border-radius:12px; background:var(--linje); object-fit:cover; }
+.valg { display:grid; grid-template-columns:1fr 1fr; gap:12px; max-width:440px; margin:16px auto 0; }
+.knap-aegte { background:var(--aegte); } .knap-ai { background:var(--ai); }
+.svar { max-width:440px; margin:16px auto 0; }
+.svar p { font-size:20px; font-weight:600; margin:0 0 12px; }
+.svar button { width:100%; }
+.stilling { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:20px 0; }
+.stilling div { background:var(--flade); border-radius:12px; padding:16px 18px; }
+.stilling strong { display:block; font-size:44px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.liste { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:14px; padding:0; margin:14px 0 0; list-style:none; font-size:14px; line-height:1.45; }
+.liste img { width:100%; aspect-ratio:1; border-radius:8px; display:block; margin-bottom:6px; }
+.liste b { display:block; font-size:15px; }
+.fejl { color:var(--ai); } .ok { color:var(--aegte); }
+footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--linje); color:var(--svag); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="start">
+    <h1>Ægte eller AI?</h1>
+    <p>Du får 10 ansigter. Nogle er rigtige fotos, og andre er lavet af AI. Gæt, hvad der er hvad.</p>
+    <p>Et neuralt netværk har fået de samme billeder. Til sidst ser du, hvem der klarede det bedst.</p>
+    <button id="begynd">Start spillet</button>
+  </section>
+
+  <section id="spil" hidden>
+    <div class="top"><span id="runde"></span><span id="point"></span></div>
+    <img id="foto" alt="Portræt. Er det ægte eller lavet af AI?">
+    <div class="valg" id="valg">
+      <button class="knap-aegte" id="k-aegte">Ægte</button>
+      <button class="knap-ai" id="k-ai">AI</button>
+    </div>
+    <div class="svar" id="svar" aria-live="polite" hidden>
+      <p id="besked"></p>
+      <button id="naeste"></button>
+    </div>
+  </section>
+
+  <section id="slut" hidden>
+    <h1 id="titel"></h1>
+    <div class="stilling">
+      <div>Dig<strong id="dine"></strong></div>
+      <div>Modellen<strong id="modellens"></strong></div>
+    </div>
+    <p id="afsloering"></p>
+    <button id="igen">Spil igen</button>
+    <h2>Hvorfor tager modellen fejl?</h2>
+    <p>På vores eget testsæt havde modellen ret i 94,9 % af tilfældene. Men de ægte fotos i spillet kommer fra et andet sted, og dem kaldte den alle sammen AI.</p>
+    <p>Jeg testede, om det skyldtes komprimering eller formindskning af billederne. Det gjorde det ikke. Da jeg zoomede ind på ansigterne, kendte den 5 ud af 15 ægte. Så udsnittet betyder noget, men det forklarer ikke det hele.</p>
+    <p>Mit bedste bud er, at modellen også har lært, hvordan billederne i datasættet plejer at se ud, og ikke kun, hvad der er AI. Et højt tal på testsættet er altså ikke nok. Man skal også prøve modellen på billeder et andet sted fra.</p>
+    <h2>Dine 10 billeder</h2>
+    <ul class="liste" id="liste"></ul>
+  </section>
+
+  <footer>Lavet af Ane Marie, som læser Datavidenskab &amp; Machine Learning på AAU. Modellen er trænet sammen med min gruppe i et semesterprojekt. De ægte fotos er fra Pexels.</footer>
+</main>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const ANTAL = 10;
+let runder = [], nr = 0, point = 0;
+const modelSiger = b => b.chance > 0.5;          // true = ægte
+const ord = v => v ? "ægte" : "AI";
+
+function bland(liste) {
+  const l = [...liste];
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+  return l;
+}
+function vis(id) { for (const s of ["start", "spil", "slut"]) $(s).hidden = s !== id; window.scrollTo(0, 0); }
+
+function begynd() {
+  // Mellem 4 og 6 ægte, så man ikke kan tælle sig frem til svaret
+  const antalAegte = 4 + Math.floor(Math.random() * 3);
+  const aegte = bland(BILLEDER.filter(b => b.aegte)).slice(0, antalAegte);
+  const ai = bland(BILLEDER.filter(b => !b.aegte)).slice(0, ANTAL - antalAegte);
+  runder = bland([...aegte, ...ai]).map(b => ({ ...b, gaet: null }));
+  nr = 0; point = 0;
+  vis("spil"); visRunde();
+}
+function visRunde() {
+  $("runde").textContent = `Billede ${nr + 1} af ${ANTAL}`;
+  $("point").textContent = `${point} rigtige`;
+  $("foto").src = runder[nr].fil;
+  $("valg").hidden = false; $("svar").hidden = true;
+}
+function gaet(v) {
+  const b = runder[nr];
+  if (b.gaet !== null) return;
+  b.gaet = v;
+  const ret = v === b.aegte;
+  if (ret) point++;
+  $("point").textContent = `${point} rigtige`;
+  $("besked").textContent = `${ret ? "Rigtigt!" : "Forkert."} ${b.aegte ? "Det er et ægte foto." : "Det er lavet af AI."}`;
+  $("besked").className = ret ? "ok" : "fejl";
+  $("naeste").textContent = nr + 1 < ANTAL ? "Næste billede" : "Se resultatet";
+  $("valg").hidden = true; $("svar").hidden = false;
+  $("naeste").focus();
+}
+function naeste() { nr++; nr < ANTAL ? visRunde() : slut(); }
+
+function slut() {
+  const m = runder.filter(b => modelSiger(b) === b.aegte).length;
+  $("titel").textContent = point > m ? "Du slog modellen!" : point < m ? "Modellen vandt." : "Uafgjort!";
+  $("dine").textContent = `${point}/${ANTAL}`;
+  $("modellens").textContent = `${m}/${ANTAL}`;
+  const sagdeAI = runder.filter(b => !modelSiger(b)).length;
+  $("afsloering").textContent = sagdeAI === ANTAL
+    ? "Modellen svarede AI til alle 10 billeder."
+    : `Modellen svarede AI til ${sagdeAI} af de 10 billeder.`;
+  $("liste").replaceChildren(...runder.map(b => {
+    const li = document.createElement("li");
+    const img = document.createElement("img"); img.src = b.fil; img.alt = "";
+    const sand = document.createElement("b"); sand.textContent = b.aegte ? "Ægte foto" : "Lavet af AI";
+    const linje = (hvem, v) => { const d = document.createElement("div"); d.textContent = `${hvem}: ${ord(v)}`; d.className = v === b.aegte ? "ok" : "fejl"; return d; };
+    li.append(img, sand, linje("Dig", b.gaet), linje("Modellen", modelSiger(b)));
+    return li;
+  }));
+  vis("slut");
+}
+$("begynd").onclick = $("igen").onclick = begynd;
+$("k-aegte").onclick = () => gaet(true);
+$("k-ai").onclick = () => gaet(false);
+$("naeste").onclick = naeste;
+</script>
+</body>
+</html>
